@@ -375,7 +375,25 @@ input:focus, select:focus, textarea:focus {
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.topbar-right .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.streaming-placeholder {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-style: italic;
+  animation: pulseFade 1.4s ease-in-out infinite;
+}
+
+@keyframes pulseFade {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
 }
 
 .workspace-body {

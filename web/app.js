@@ -297,13 +297,15 @@ function ensureStreamTurn() {
 
   const wrapper = document.createElement("div");
   wrapper.className = "msg assistant";
-  wrapper.innerHTML = `<div class="msg-role">Assistant</div><div class="msg-bubble"></div>`;
+  wrapper.innerHTML = `<div class="msg-role">Assistant</div><div class="msg-bubble"><span class="streaming-placeholder">正在思考并调用工具...</span></div>`;
   const bubble = wrapper.querySelector(".msg-bubble");
+  const placeholderEl = bubble.querySelector(".streaming-placeholder");
   chatMessagesEl.appendChild(wrapper);
 
   state.streamTurn = {
     wrapper,
     bubble,
+    placeholderEl,
     thinkingEl: null,
     thinkingText: "",
     textEl: null,
@@ -314,9 +316,17 @@ function ensureStreamTurn() {
   return state.streamTurn;
 }
 
+function clearStreamPlaceholder(turn) {
+  if (turn?.placeholderEl) {
+    turn.placeholderEl.remove();
+    turn.placeholderEl = null;
+  }
+}
+
 function appendThinkingDelta(delta) {
   const turn = state.streamTurn;
   if (!turn) return;
+  clearStreamPlaceholder(turn);
   if (!turn.thinkingEl) {
     const details = document.createElement("details");
     details.className = "thinking-box";
@@ -332,6 +342,7 @@ function appendThinkingDelta(delta) {
 function appendTextDelta(delta) {
   const turn = state.streamTurn;
   if (!turn) return;
+  clearStreamPlaceholder(turn);
   if (!turn.textEl) {
     const div = document.createElement("div");
     div.className = "assistant-text";
@@ -358,6 +369,7 @@ function previewArgs(args) {
 function upsertToolCard(toolCallId, toolName, args, status) {
   const turn = state.streamTurn;
   if (!turn) return;
+  clearStreamPlaceholder(turn);
   // Subsequent text should start a new text block below the tool card
   turn.textEl = null;
   turn.rawText = "";
