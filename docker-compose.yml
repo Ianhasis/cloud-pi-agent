@@ -1,0 +1,30 @@
+services:
+  # Build the sandbox image first:
+  #   docker compose build sandbox-image
+  # Then start the agent server on your LAN:
+  #   docker compose up -d agent-server
+  sandbox-image:
+    build:
+      context: .
+      dockerfile: Dockerfile.sandbox
+    image: cloud-pi-sandbox:latest
+    profiles: ["build-only"]
+
+  agent-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cloud-pi-agent
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8787}:8787"
+    env_file:
+      - .env
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8787"
+      DATA_DIR: "/app/data"
+    volumes:
+      - ./data:/app/data
+      # Uncomment below if you enable SANDBOX_DRIVER=docker on a Linux/Docker host:
+      # - /var/run/docker.sock:/var/run/docker.sock

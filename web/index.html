@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cloud Pi Agent — Sandbox Console</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="brand-row">
+        <span class="brand-dot"></span>
+        <h1>Cloud Pi Agent</h1>
+      </div>
+      <p class="muted">请输入服务端的 <code>ACCESS_TOKEN</code> 以连接局域网沙箱 Agent。</p>
+      <form id="auth-form">
+        <input
+          id="auth-token-input"
+          type="password"
+          placeholder="输入 ACCESS_TOKEN"
+          autocomplete="current-password"
+          required
+        />
+        <div id="auth-error" class="error-text hidden"></div>
+        <button type="submit" class="btn btn-primary full-width">连接</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- New Session Modal -->
+  <div id="new-session-modal" class="modal hidden">
+    <div class="modal-card">
+      <h2>新建沙箱会话</h2>
+      <form id="new-session-form">
+        <label class="field">
+          <span>会话名称（可选）</span>
+          <input id="ns-title" type="text" placeholder="例如：数据清洗脚本 / Web Demo" />
+        </label>
+        <label class="field">
+          <span>沙箱驱动</span>
+          <select id="ns-driver"></select>
+        </label>
+        <label class="field">
+          <span>模型</span>
+          <select id="ns-model"></select>
+        </label>
+        <label class="field">
+          <span>思考深度 (Thinking)</span>
+          <select id="ns-thinking">
+            <option value="off">off（关闭）</option>
+            <option value="minimal">minimal</option>
+            <option value="low">low</option>
+            <option value="medium">medium</option>
+            <option value="high">high</option>
+          </select>
+        </label>
+        <div id="ns-error" class="error-text hidden"></div>
+        <div class="modal-actions">
+          <button type="button" id="ns-cancel" class="btn btn-ghost">取消</button>
+          <button type="submit" class="btn btn-primary">创建并启动沙箱</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Memory Modal -->
+  <div id="memory-modal" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <h2>跨会话长期记忆 (MEMORY.md)</h2>
+      <p class="muted" style="margin:0 0 10px;font-size:12px;">
+        所有新会话启动时会自动注入这里的偏好与背景，Agent 也可调用 <code>memory_update</code> 工具自行维护。
+      </p>
+      <textarea id="memory-textarea" rows="12" class="mono-textarea"></textarea>
+      <div class="modal-actions">
+        <button type="button" id="memory-close" class="btn btn-ghost">关闭</button>
+        <button type="button" id="memory-save" class="btn btn-primary">保存 MEMORY.md</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scheduled Tasks Modal -->
+  <div id="tasks-modal" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <h2>后台定时任务 (Scheduler)</h2>
+      <form id="task-create-form" class="task-form">
+        <input id="task-name" type="text" placeholder="任务名称（如：每日日志巡检）" required />
+        <input id="task-interval" type="number" min="30" value="3600" title="执行周期（秒）" required />
+        <input id="task-prompt" type="text" placeholder="定时下发给 Agent 的指令..." required />
+        <button type="submit" class="btn btn-primary btn-sm">+ 添加</button>
+      </form>
+      <div id="tasks-list" class="tasks-list"></div>
+      <div class="modal-actions">
+        <button type="button" id="tasks-close" class="btn btn-ghost">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- App Layout -->
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-row">
+          <span class="brand-dot"></span>
+          <span class="brand-title">Cloud Pi Agent</span>
+        </div>
+        <button id="btn-new-session" class="btn btn-primary btn-sm">+ 新建</button>
+      </div>
+
+      <div id="driver-health-bar" class="driver-health-bar"></div>
+
+      <div class="session-list-label">会话列表</div>
+      <div id="session-list" class="session-list"></div>
+
+      <div class="sidebar-tools">
+        <button id="btn-open-memory" class="btn btn-ghost btn-xs" style="flex:1;">长期记忆</button>
+        <button id="btn-open-tasks" class="btn btn-ghost btn-xs" style="flex:1;">定时任务</button>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="conn-indicator">
+          <span id="ws-dot" class="status-dot"></span>
+          <span id="ws-label">未连接</span>
+        </div>
+        <button id="btn-logout" class="btn btn-ghost btn-xs" title="更换 Token">Token</button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-toggle-sidebar" class="btn btn-ghost btn-icon mobile-only" title="会话列表">☰</button>
+          <div class="session-heading">
+            <div id="active-session-title" class="session-title">未选择会话</div>
+            <div id="active-sandbox-meta" class="session-meta">点击左侧「+ 新建」启动一个隔离沙箱</div>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <select id="active-model-select" class="compact-select hidden" title="切换模型"></select>
+          <select id="active-thinking-select" class="compact-select hidden" title="思考深度">
+            <option value="off">Think: off</option>
+            <option value="minimal">Think: min</option>
+            <option value="low">Think: low</option>
+            <option value="medium">Think: med</option>
+            <option value="high">Think: high</option>
+          </select>
+          <button id="btn-toggle-files" class="btn btn-ghost btn-sm hidden">沙箱面板</button>
+        </div>
+      </header>
+
+      <div id="approval-banner" class="approval-banner hidden"></div>
+
+      <div class="workspace-body">
+        <section class="chat-column">
+          <div id="chat-messages" class="chat-messages">
+            <div class="empty-state" id="empty-state">
+              <h2>基于 Pi Agent 的云端沙箱原型</h2>
+              <p class="muted">
+                控制面与执行面隔离，支持 Amazon Bedrock / Gemini / OpenAI 多模型，内置审计计量与快照归档。
+              </p>
+              <div class="scenario-section">
+                <div class="scenario-heading">企业 PoC 演示场景（一键注入沙箱）</div>
+                <div id="scenario-cards" class="scenario-grid"></div>
+              </div>
+              <div class="quick-prompts" id="quick-prompts">
+                <button class="chip" data-prompt="查看当前沙箱的操作系统、目录结构和可用运行环境（Node/Python/Git等）">
+                  检查沙箱环境
+                </button>
+                <button class="chip" data-prompt="在工作区创建一个带单元测试的 Node.js 工具脚本，并运行测试验证">
+                  创建并测试脚本
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <form id="composer" class="composer">
+            <textarea
+              id="prompt-input"
+              rows="1"
+              placeholder="输入任务指令，Enter 发送，Shift+Enter 换行..."
+              disabled
+            ></textarea>
+            <div class="composer-actions">
+              <button type="button" id="btn-abort" class="btn btn-danger hidden">停止</button>
+              <button type="submit" id="btn-send" class="btn btn-primary" disabled>发送</button>
+            </div>
+          </form>
+        </section>
+
+        <aside id="files-drawer" class="files-drawer hidden">
+          <div class="drawer-tabs">
+            <button class="drawer-tab active" data-tab="files">文件</button>
+            <button class="drawer-tab" data-tab="audit">审计/用量</button>
+            <button class="drawer-tab" data-tab="snapshots">快照</button>
+          </div>
+
+          <!-- Tab 1: Files -->
+          <div id="tab-files" class="drawer-pane">
+            <div class="files-header">
+              <div class="files-title-row">
+                <strong>沙箱工作区</strong>
+                <button id="btn-refresh-files" class="btn btn-ghost btn-xs">刷新</button>
+              </div>
+              <div id="files-breadcrumb" class="files-breadcrumb">/</div>
+            </div>
+            <div id="files-list" class="files-list"></div>
+            <div id="file-preview" class="file-preview hidden">
+              <div class="file-preview-header">
+                <span id="file-preview-name"></span>
+                <button id="btn-close-preview" class="btn btn-ghost btn-xs">关闭</button>
+              </div>
+              <pre id="file-preview-content"></pre>
+            </div>
+          </div>
+
+          <!-- Tab 2: Audit & Usage -->
+          <div id="tab-audit" class="drawer-pane hidden">
+            <div class="files-header">
+              <div class="files-title-row">
+                <strong>审计日志与 Token 统计</strong>
+                <button id="btn-refresh-audit" class="btn btn-ghost btn-xs">刷新</button>
+              </div>
+              <div id="usage-summary-grid" class="usage-grid"></div>
+            </div>
+            <div id="audit-list" class="files-list"></div>
+          </div>
+
+          <!-- Tab 3: Snapshots -->
+          <div id="tab-snapshots" class="drawer-pane hidden">
+            <div class="files-header">
+              <div class="files-title-row">
+                <strong>工作区快照归档</strong>
+                <button id="btn-create-snapshot" class="btn btn-primary btn-xs">+ 立即快照</button>
+              </div>
+              <div id="artifact-store-hint" class="muted" style="font-size:11px;margin-top:4px;"></div>
+            </div>
+            <div id="snapshots-list" class="files-list"></div>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
